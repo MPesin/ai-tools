@@ -36,6 +36,11 @@
       "name": "dev-flow-panel",
       "source": "./plugins/dev-flow-panel",
       "description": "Companion band above the prompt for dev-flow and dev-debug: buttons that start each skill and a colour-coded view of the current stage (planning, approved, implementing, Claude review, your review, QA impact, done, blocked; a bug from dev-debug shows diagnosing and confirm cause instead of planning)"
+    },
+    {
+      "name": "media-studio",
+      "source": "./plugins/media-studio",
+      "description": "Finished audio and video from a topic or a document: /media-studio:podcast-creator renders an MP3 with text-to-speech hosts, music, mastering and a transcript; /media-studio:video-creator renders an MP4 with designed slides, narration, burned-in captions, charts and photo backgrounds in landscape, portrait or square. Any language the voices speak, right-to-left included. Needs Python and ffmpeg"
     }
   ]
 }
