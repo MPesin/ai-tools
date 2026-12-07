@@ -26,6 +26,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import uuid
 import wave
 from pathlib import Path
 
@@ -314,7 +315,8 @@ def synthesize(text: str, out_wav: Path, *, engine: str, lang: str = "en", voice
     cache_dir.mkdir(parents=True, exist_ok=True)
     cached, meta = cache_dir / f"{key}.wav", cache_dir / f"{key}.json"
     if not (cached.exists() and meta.exists()):
-        raw = cache_dir / f"{key}.raw{ext}"
+        tag = uuid.uuid4().hex[:8]  # per-call temp names: two threads may render the same key
+        raw = cache_dir / f"{key}.{tag}.raw{ext}"
         used = fn(text, raw, voice, lang, gender, index, rate)
         filters = ["silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.03",
                    "areverse",
@@ -329,9 +331,12 @@ def synthesize(text: str, out_wav: Path, *, engine: str, lang: str = "en", voice
         if engine in ("gtts", "espeak"):
             filters.insert(0, "atempo=1.12" if engine == "gtts" else "atempo=1.0")
         run(["ffmpeg", "-y", "-v", "error", "-i", str(raw), "-af", ",".join(filters),
-             "-ar", str(RATE), "-ac", "1", "-c:a", "pcm_s16le", str(cached)])
+             "-ar", str(RATE), "-ac", "1", "-c:a", "pcm_s16le", str(tmp_wav := cache_dir / f"{key}.{tag}.wav")])
         raw.unlink(missing_ok=True)
-        meta.write_text(json.dumps({"voice": used, "engine": engine}))
+        tmp_meta = cache_dir / f"{key}.{tag}.json"
+        tmp_meta.write_text(json.dumps({"voice": used, "engine": engine}))
+        tmp_wav.replace(cached)
+        tmp_meta.replace(meta)
     shutil.copyfile(cached, out_wav)
     info = json.loads(meta.read_text())
     info["duration"] = wav_duration(out_wav)
@@ -484,12 +489,14 @@ def resolve_music(spec, workdir: Path, seed: int = 0) -> Path | None:
 
 def fmt_time(t: float, srt: bool = False) -> str:
     t = max(t, 0)
-    if not srt:
-        t = round(t)
+    if srt:
+        sec, ms = divmod(round(t * 1000), 1000)
+        h, rem = divmod(sec, 3600)
+        m, s = divmod(rem, 60)
+        return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+    t = round(t)
     h, rem = divmod(t, 3600)
     m, s = divmod(rem, 60)
-    if srt:
-        return f"{int(h):02d}:{int(m):02d}:{int(s):02d},{int(round((s % 1) * 1000)) % 1000:03d}"
     return f"{int(h)}:{int(m):02d}:{int(s):02d}" if h else f"{int(m)}:{int(s):02d}"
 
 

@@ -52,6 +52,9 @@ def hex_rgb(h: str) -> tuple[int, int, int]:
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
+RTL_CHARS = re.compile("[\u0590-\u08FF\uFB1D-\uFEFC]")
+
+
 def is_rtl_text(s: str) -> bool:
     for ch in s:
         if "\u0590" <= ch <= "\u08FF" or "\uFB1D" <= ch <= "\uFEFC":
@@ -71,7 +74,7 @@ class Typesetter:
         self.path = self._choose_font(lang, font_path, all_text)
         self._cache: dict = {}
         self._bidi = None
-        if not RAQM and (self.rtl or is_rtl_text(all_text)):
+        if not RAQM and (self.rtl or RTL_CHARS.search(all_text)):
             try:
                 from bidi.algorithm import get_display
             except ImportError:
