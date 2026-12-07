@@ -1,0 +1,6 @@
+{
+  "name": "media-studio",
+  "version": "0.1.0",
+  "description": "Make finished audio and video from a topic or a document. /media-studio:podcast-creator writes a script and renders an MP3 with one or more text-to-speech hosts, intro and outro music, loudness mastering and a timestamped transcript. /media-studio:video-creator writes a storyboard and renders an MP4 with designed slides, narration timed to the slides, burned-in captions, photo backgrounds, charts and an optional music bed, in landscape, portrait or square. Any language the voice engine speaks, right-to-left included. Needs Python and ffmpeg; free neural voices by default, ElevenLabs or OpenAI when a key is set",
+  "author": { "name": "Michael Pesin" }
+}

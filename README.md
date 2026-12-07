@@ -13,6 +13,7 @@ AI tooling — skills and agents usable in any codebase, by anyone.
 /plugin install dev-flow@michaelp-ai-tools
 /plugin install dev-debug@michaelp-ai-tools
 /plugin install dev-flow-panel@michaelp-ai-tools
+/plugin install media-studio@michaelp-ai-tools
 ```
 
 ## Plugins
@@ -181,6 +182,24 @@ shows the stage too.
 
 (The screenshot predates 0.7.0: the band now has a dim rule and a blank row above it, and a fifth button, Load or Clear.)
 
+### media-studio — a podcast or a video as a finished file
+
+Two skills that end in a media file, not in a script to record yourself.
+`/media-studio:podcast-creator` takes a topic, notes or a document, writes a
+script for the ear and renders an MP3: one or more text-to-speech hosts,
+natural pauses between them, intro and outro music, loudness at the podcast
+standard, and a transcript with timestamps. `/media-studio:video-creator`
+writes a storyboard and renders an MP4: designed slides (title, bullets that
+appear as the voice reaches them, a big number, a quote, a photo with a slow
+zoom, a chart), narration timed to the slides, burned-in captions, a `.srt`
+file and a poster image, in landscape, portrait or square. A preview renders
+every slide to one image, so Claude checks the layout before the full render.
+Voices come from the first engine that works: ElevenLabs or OpenAI when a key
+is in the environment, free neural voices otherwise, a basic fallback when the
+network allows nothing else. Right-to-left languages are laid out
+right-to-left. Needs Python and `ffmpeg`. It makes slide and motion-graphics
+videos, not filmed or AI-generated footage.
+
 ## Repository layout
 
 ```
@@ -190,6 +209,7 @@ plugins/design-critic/             # the reviewer agent
 plugins/lean-talk/                 # 2 skills: lean-talk (write lean), lean-edit (rewrite existing text)
 plugins/dev-flow/                  # 6 skills, 8 agents, 6 bash hooks + 2 scripts + tests
 plugins/dev-flow-panel/            # the band (hooks module)
+plugins/media-studio/              # 2 skills: podcast-creator (MP3), video-creator (MP4), with their scripts
 ```
 
 ## License
