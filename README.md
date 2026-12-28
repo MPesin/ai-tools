@@ -8,7 +8,6 @@ AI tooling — skills and agents usable in any codebase, by anyone.
 ```
 /plugin marketplace add MPesin/ai-tools
 /plugin install repo-mapper@michaelp-ai-tools
-/plugin install design-critic@michaelp-ai-tools
 /plugin install lean-talk@michaelp-ai-tools
 /plugin install dev-flow@michaelp-ai-tools
 /plugin install dev-debug@michaelp-ai-tools
@@ -65,23 +64,6 @@ inverts that: it generates a **project skill** at `.claude/skills/repo-guide/`
 
 Usage: `/repo-map` for a full map, `/repo-map refresh` to update a stale
 index, `/repo-mapper:init` for the thin always-loaded `CLAUDE.md`.
-
-### design-critic — an adversarial design reviewer
-
-An agent that reviews plans, specs, and architectures **before** they get
-built (not a general critical-thinking aid): it attacks load-bearing
-assumptions, hunts silent failure modes and second-run breakage, applies
-YAGNI, steelmans a simpler alternative, and returns severity-ranked findings
-(CRITICAL / MAJOR / MINOR) ending in a verdict — build as-is, build with
-changes, or rethink. Read-only: it never edits or implements.
-
-It verifies claims against reality (reads files, runs read-only commands)
-instead of reasoning from the plan text alone, and when missing context would
-change the verdict it interviews the author — one batched round of questions
-probing intent, never facts it can look up itself. repo-mapper optionally uses
-it to review a freshly generated index against the actual code.
-
-This repository's own design was reviewed by it before being built.
 
 ### lean-talk — lean responses and documents
 
@@ -150,6 +132,23 @@ blocked by it, and cannot run its stage agents. The guards cover Bash,
 PowerShell and MCP tools, run on bash 3.2+ without `jq`, and ship with an
 assertion test suite (`bash plugins/dev-flow/hooks/test-hooks.sh`).
 
+#### design-critic: an adversarial design reviewer
+
+Also in dev-flow (`dev-flow:design-critic`; it was its own plugin before dev-flow 2.8.0): an agent that reviews plans, specs, and architectures **before** they get
+built (not a general critical-thinking aid): it attacks load-bearing
+assumptions, hunts silent failure modes and second-run breakage, applies
+YAGNI, steelmans a simpler alternative, and returns severity-ranked findings
+(CRITICAL / MAJOR / MINOR) ending in a verdict — build as-is, build with
+changes, or rethink. Read-only: it never edits or implements.
+
+It verifies claims against reality (reads files, runs read-only commands)
+instead of reasoning from the plan text alone, and when missing context would
+change the verdict it interviews the author — one batched round of questions
+probing intent, never facts it can look up itself. repo-mapper optionally uses
+it to review a freshly generated index against the actual code.
+
+This repository's own design was reviewed by it before being built.
+
 ### dev-debug — find the cause before anyone changes code
 
 Features are planned; bugs are diagnosed. `/dev-debug:dev-debug` runs a
@@ -178,9 +177,11 @@ or the band's `more` expands it with the stage list, the hint and the flags.
 No pane, so it never takes the height of the terminal; the status line
 shows the stage too.
 
-![The dev-flow-panel band expanded above the prompt: stage row, progress track, hint and the Plan, Debug, Implement and QA impact buttons](docs/images/dev-flow-panel.png)
+![The dev-flow-panel band expanded above the prompt: the stage chip, the task, the progress track, the stage list, the hint and the Plan, Debug, Implement, QA impact and Clear buttons](docs/images/dev-flow-panel.png)
 
-(The screenshot predates 0.7.0: the band now has a dim rule and a blank row above it, and a fifth button, Load or Clear.)
+Folded, it is two rows:
+
+![The dev-flow-panel band folded to two rows: the stage chip, the task, the progress track and the buttons](docs/images/dev-flow-panel-compact.png)
 
 ### media-studio — a podcast or a video as a finished file
 
@@ -205,10 +206,11 @@ videos, not filmed or AI-generated footage.
 ```
 .claude-plugin/marketplace.json    # the marketplace manifest
 plugins/repo-mapper/               # 2 commands, skill + references, 3 agents, hook
-plugins/design-critic/             # the reviewer agent
 plugins/lean-talk/                 # 2 skills: lean-talk (write lean), lean-edit (rewrite existing text)
-plugins/dev-flow/                  # 6 skills, 8 agents, 6 bash hooks + 2 scripts + tests
+plugins/dev-flow/                  # 6 skills, 9 agents (design-critic among them), 6 bash hooks + 2 scripts + tests
+plugins/dev-debug/                 # 1 skill, the debugger agent
 plugins/dev-flow-panel/            # the band (hooks module)
+docs/images/                       # README screenshots
 plugins/media-studio/              # 2 skills: podcast-creator (MP3), video-creator (MP4), with their scripts
 ```
 

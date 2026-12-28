@@ -40,7 +40,7 @@ The scripts try the engines in this order and use the first that works for the w
 
 - The video skill makes slide and motion-graphics videos. It does not generate filmed footage, avatars or AI video clips.
 - Emoji do not render on slides.
-- The bundled font covers Latin and Hebrew. Other scripts use a system font found through `fc-match`, or a file named in the storyboard's `font` key.
+- The bundled font covers Latin and Hebrew. A storyboard with any other character (another script, or a symbol such as an arrow) uses a system font found through `fc-match`, or a file named in the storyboard's `font` key.
 - `music: "auto"` is a short synthesized jingle: royalty-free and plain. A path to your own audio file replaces it.
 
 ## Layout

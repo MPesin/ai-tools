@@ -2,7 +2,7 @@
 
 Agents (installed by this plugin): `repo-mapper:repo-scout`,
 `repo-mapper:area-indexer`, `repo-mapper:index-auditor`. The optional review
-step uses `design-critic:design-critic` (sibling plugin in the
+step uses `dev-flow:design-critic` (shipped in the dev-flow plugin of the
 michaelp-ai-tools marketplace); if it is not installed, dispatch a
 general-purpose agent with the same review instructions.
 
@@ -19,7 +19,7 @@ Sanity-check the returned plan yourself before showing the user:
 - no area estimated above its size cap (scout must split oversized areas)
 - refresh mode: identical shape to map mode (full re-plan from current tree)
 
-## 2. area-indexer (N agents, parallel — single message, one Task per area)
+## 2. area-indexer (N agents, parallel — single message, one Agent call per area)
 
 Prompt template per area:
 - area name + globs + excludes (from the plan)

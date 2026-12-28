@@ -1,6 +1,7 @@
 ---
 name: load-flow
 description: Use when the user wants to pick up an existing dev-flow task in this session — "/load-flow", "load the plan", "resume the task", "which plans do I have", "continue the flow from the plans folder" — with or without naming the task. Lists the task folders under the project's plans location with their status and which session holds them, lets the user choose, and hands the chosen task to the skill its status needs (dev-plan, dev-debug, dev-implement, dev-qa-impact).
+argument-hint: "[task folder]"
 ---
 
 # Load flow

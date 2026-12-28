@@ -96,7 +96,8 @@ SKILL.md must route to packages rather than trying to cover them.
 
 ## Existing fat CLAUDE.md (migration offer)
 
-repo-mapper never writes CLAUDE.md, but if the repo has a large one, OFFER
+The map/refresh pipeline never writes CLAUDE.md (only init mode does, after
+the user approves). But if the repo has a large one, OFFER
 (current → proposed table, user approval required) to migrate its
 repo-knowledge content into references/ and shrink CLAUDE.md to the user's
 genuinely-global rules. Never do this silently.

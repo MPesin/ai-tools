@@ -79,6 +79,12 @@ out=$(printf '' | bash -c 'source "$1"; normalize_path "C:\\Users\\me\\proj\\"; 
 assert "normalize_path handles drive letters, backslashes, doubled and trailing slashes" '[ "$out" = "/c/Users/me/proj
 /c/a/b
 /x/y" ]'
+out=$(printf '' | bash -c 'source "$1"; normalize_path "/a/b/../c/./d"; echo; normalize_path "/a/../../b"; echo; normalize_path "a/../../b"; echo; normalize_path "C:\\x\\..\\y"; echo; normalize_path "/a/.."' _ "$H/lib.sh")
+assert "normalize_path resolves . and .." '[ "$out" = "/a/c/d
+/b
+../b
+/c/y
+/" ]'
 out=$(printf '' | bash -c 'source "$0"; json_decode "a\\nb \\\"q\\\" C:\\\\x"' "$H/lib.sh")
 assert "json_decode handles \\n, \\\" and \\\\" '[ "$out" = "a
 b \"q\" C:\\x" ]'
@@ -93,6 +99,7 @@ expect_allow "no pointer: dev-planner (harden before Intake)"       flow-guard.s
 expect_allow "no pointer: dev-debugger (diagnosis without a fix)"  flow-guard.sh "$(agent_json dev-debug:dev-debugger)"
 expect_allow "no pointer: dev-orchestrator (not gated)"            flow-guard.sh "$(agent_json dev-flow:dev-orchestrator)"
 expect_allow "no pointer: general-purpose agent"                    flow-guard.sh "$(agent_json general-purpose)"
+expect_allow "no pointer: design-critic (not a stage agent)"         flow-guard.sh "$(agent_json dev-flow:design-critic)"
 expect_allow "no pointer: Agent call without subagent_type"         flow-guard.sh "$(agent_json_untyped)"
 
 echo "== guard: a pointer that names no task is a finding, not an off switch"
@@ -252,6 +259,40 @@ expect_allow "PowerShell: Git Push --Force (git itself refuses an option in the 
 expect_deny  "GH PR Comment (case)"             flow-guard.sh "$(bash_json '' 'GH PR Comment 5 -b hi' '' PowerShell)"
 expect_deny  "Dotnet NuGet Push (case)"         flow-guard.sh "$(bash_json '' 'Dotnet NuGet Push x.nupkg' '' PowerShell)"
 expect_allow "PowerShell tool: git push"        flow-guard.sh "$(bash_json '' '& git.exe push' '' PowerShell)"
+expect_deny  "keyword: if ...; then git push --force; fi" flow-guard.sh "$(bash_json '' 'if true; then git push --force origin main; fi')"
+expect_deny  "keyword: for ...; do git push -f; done"   flow-guard.sh "$(bash_json '' 'for b in a b; do git push -f origin $b; done')"
+expect_deny  "keyword: ! git push --force"              flow-guard.sh "$(bash_json '' '! git push --force')"
+expect_deny  "subagent, keyword: else git commit"       flow-guard.sh "$(bash_json dev-flow:dev-implementer 'if false; then true; else git commit -m x; fi')"
+expect_allow "keyword: if git diff --quiet; then echo clean; fi" flow-guard.sh "$(bash_json '' 'if git diff --quiet; then echo clean; fi')"
+expect_deny  "substitution in double quotes: echo \"\$(git push --force)\"" flow-guard.sh "$(bash_json '' 'echo \"$(git push --force origin main)\"')"
+expect_deny  "substitution in double quotes, backticks" flow-guard.sh "$(bash_json '' 'echo \"`git push --force`\"')"
+expect_deny  "subagent, assignment: out=\"\$(git commit -am x)\"" flow-guard.sh "$(bash_json dev-flow:dev-fixer 'out=\"$(git commit -am x)\"')"
+expect_deny  "substitution inside a launcher string"    flow-guard.sh "$(bash_json '' "bash -c 'echo \\\"\$(git push -f)\\\"'")"
+expect_allow "substitution in single quotes is text"    flow-guard.sh "$(bash_json dev-flow:dev-fixer "grep -n '\$(git commit)' docs/x.md")"
+expect_allow "text beside a substitution is not a command" flow-guard.sh "$(bash_json dev-flow:dev-fixer 'echo \"git commit done at $(date) then git push\"')"
+expect_allow "substitution that only reads"             flow-guard.sh "$(bash_json dev-flow:dev-fixer 'echo \"on $(git rev-parse --abbrev-ref HEAD)\"')"
+expect_deny  "wrapper with a value: nice -n 5 git push --force" flow-guard.sh "$(bash_json '' 'nice -n 5 git push --force')"
+expect_deny  "wrapper with a value: sudo -u root git push --force" flow-guard.sh "$(bash_json '' 'sudo -u root git push --force')"
+expect_deny  "wrapper with a value: env -u X git push --force" flow-guard.sh "$(bash_json '' 'env -u X git push --force')"
+expect_deny  "wrapper: npx gh pr merge"                 flow-guard.sh "$(bash_json '' 'npx gh pr merge 1')"
+expect_allow "wrapper with a value: nice -n 5 npm test" flow-guard.sh "$(bash_json '' 'nice -n 5 npm test')"
+expect_deny  "git reset --har (option prefix)"          flow-guard.sh "$(bash_json '' 'git reset --har')"
+expect_deny  "git reset --so HEAD~1 (option prefix)"    flow-guard.sh "$(bash_json '' 'git reset --so HEAD~1')"
+expect_deny  "git pull --reb (option prefix)"           flow-guard.sh "$(bash_json '' 'git pull --reb')"
+git commit -q --allow-empty -m second
+expect_deny  "git reset HEAD~1 (moves the branch back)" flow-guard.sh "$(bash_json '' 'git reset HEAD~1')"
+expect_allow "git reset HEAD (unstage all)"             flow-guard.sh "$(bash_json '' 'git reset HEAD')"
+expect_allow "git reset HEAD~1 -- path (index only)"    flow-guard.sh "$(bash_json '' 'git reset HEAD~1 -- src/foo/alpha.txt')"
+expect_allow "git reset -q (unstage all)"               flow-guard.sh "$(bash_json '' 'git reset -q')"
+expect_deny  "git checkout-index -a -f"                 flow-guard.sh "$(bash_json '' 'git checkout-index -a -f')"
+expect_deny  "git read-tree --reset -u HEAD"            flow-guard.sh "$(bash_json '' 'git read-tree --reset -u HEAD')"
+expect_deny  "gh alias set (hides a command)"           flow-guard.sh "$(bash_json '' 'gh alias set m \"pr merge\"')"
+expect_allow "gh alias list"                            flow-guard.sh "$(bash_json '' 'gh alias list')"
+expect_deny  "subagent removes the pointer"             flow-guard.sh "$(bash_json dev-flow:dev-fixer 'rm .claude/flow/current')"
+expect_deny  "subagent overwrites the pointer"          flow-guard.sh "$(bash_json dev-flow:dev-implementer 'echo x > .claude/flow/current')"
+expect_deny  "another subagent moves the pointer"       flow-guard.sh "$(bash_json general-purpose 'mv .claude/flow/current /tmp/x')"
+expect_allow "subagent reads the pointer"               flow-guard.sh "$(bash_json dev-flow:dev-fixer 'cat .claude/flow/current')"
+expect_allow "main session removes the pointer"         flow-guard.sh "$(bash_json '' 'rm .claude/flow/current')"
 expect_allow "git status && git diff"           flow-guard.sh "$(bash_json '' 'git status && git diff')"
 expect_allow "git stash list"                   flow-guard.sh "$(bash_json '' 'git stash list')"
 expect_allow "git reset (unstage)"              flow-guard.sh "$(bash_json '' 'git reset src/foo/alpha.txt')"
@@ -308,6 +349,12 @@ expect_allow "main session: mcp github create_pull_request" flow-guard.sh "$(mcp
 expect_allow "main session: mcp gitlab create_merge_request" flow-guard.sh "$(mcp_json mcp__gitlab__create_merge_request)"
 expect_allow "main session: mcp azure-devops repo_create_pull_request" flow-guard.sh "$(mcp_json mcp__azure-devops__repo_create_pull_request)"
 expect_deny  "subagent: mcp github create_pull_request" flow-guard.sh "$(printf '{"session_id":"%s","cwd":"%s","agent_type":"dev-flow:dev-review-triager","agent_id":"x","tool_name":"mcp__github__create_pull_request","tool_input":{"x":1}}' "$SID" "$CW")"
+expect_deny  "mcp camelCase: createJiraIssue"            flow-guard.sh "$(mcp_json mcp__atlassian__createJiraIssue)"
+expect_deny  "mcp camelCase: addCommentToJiraIssue"      flow-guard.sh "$(mcp_json mcp__atlassian__addCommentToJiraIssue)"
+expect_deny  "mcp hyphens: notion-create-pages"          flow-guard.sh "$(mcp_json mcp__notion__notion-create-pages)"
+expect_deny  "mcp linear save_issue"                     flow-guard.sh "$(mcp_json mcp__linear__save_issue)"
+expect_allow "mcp camelCase read: getJiraIssue"          flow-guard.sh "$(mcp_json mcp__atlassian__getJiraIssue)"
+expect_deny  "mcp: a browser-github server is not local" flow-guard.sh "$(mcp_json mcp__browser-github__merge_pull_request)"
 expect_deny  "mcp github create_pull_request_with_copilot" flow-guard.sh "$(mcp_json mcp__github__create_pull_request_with_copilot)"
 expect_deny  "mcp github merge_pull_request"      flow-guard.sh "$(mcp_json mcp__github__merge_pull_request)"
 expect_deny  "mcp github update_pull_request"     flow-guard.sh "$(mcp_json mcp__github__update_pull_request)"
@@ -386,6 +433,15 @@ expect_deny  "qa-impact writes another file elsewhere"   flow-guard.sh "$(write_
 expect_allow "qa-impact writes task/qa-impact.md"        flow-guard.sh "$(write_json dev-flow:dev-qa-impact "$T/task/qa-impact.md")"
 expect_deny  "triager writes src"                        flow-guard.sh "$(write_json dev-flow:dev-review-triager "$T/src/foo/alpha.txt")"
 expect_allow "triager writes human-review.md"            flow-guard.sh "$(write_json dev-flow:dev-review-triager "$T/task/human-review.md")"
+expect_deny  "reviewer writes review-1.md outside the task via .." flow-guard.sh "$(write_json dev-flow:dev-reviewer "$T/task/../src/review-1.md")"
+expect_deny  "planner writes src via task/.."            flow-guard.sh "$(write_json dev-flow:dev-planner "$T/task/../src/foo/alpha.txt")"
+expect_allow "planner writes task/./plan.md"             flow-guard.sh "$(write_json dev-flow:dev-planner "$T/task/./plan.md")"
+expect_deny  "debugger writes src via task/debug/.."     flow-guard.sh "$(write_json dev-debug:dev-debugger "$T/task/debug/../../src/foo/alpha.txt")"
+expect_deny  "fixer writes the pointer"                  flow-guard.sh "$(write_json dev-flow:dev-fixer "$T/.claude/flow/current")"
+expect_deny  "fixer writes another agent's claim"        flow-guard.sh "$(write_json dev-flow:dev-fixer "$T/.claude/flow/claim-other")"
+expect_allow "fixer writes its own claim"                flow-guard.sh "$(write_json dev-flow:dev-fixer "$T/.claude/flow/claim-x")"
+expect_deny  "general-purpose agent writes the pointer"  flow-guard.sh "$(write_json general-purpose "$T/.claude/flow/current")"
+expect_allow "general-purpose agent writes src while implementing" flow-guard.sh "$(write_json general-purpose "$T/src/foo/alpha.txt")"
 expect_deny  "planner writes src"                        flow-guard.sh "$(write_json dev-flow:dev-planner "$T/src/foo/alpha.txt")"
 expect_allow "planner writes task/specs/prd.md"          flow-guard.sh "$(write_json dev-flow:dev-planner "$T/task/specs/prd.md")"
 expect_allow "debugger writes task/diagnosis.md"         flow-guard.sh "$(write_json dev-debug:dev-debugger "$T/task/diagnosis.md")"
@@ -727,6 +783,11 @@ expect_allow "main session writes .claude/flow/planning"  flow-guard.sh "$(write
 expect_allow "main session may commit while planning"  flow-guard.sh "$(bash_json '' 'git commit -m x')"
 expect_deny  "git push --force while planning"         flow-guard.sh "$(bash_json '' 'git push --force')"
 expect_allow "main session may push while planning"    flow-guard.sh "$(bash_json '' 'git push')"
+expect_deny  "general-purpose agent edits src while planning" flow-guard.sh "$(write_json general-purpose "$T/src/foo/alpha.txt")"
+expect_deny  "main session reaches src through task/.. while planning" flow-guard.sh "$(write_json '' "$T/task/../src/foo/alpha.txt")"
+expect_allow "general-purpose agent writes in the task folder while planning" flow-guard.sh "$(write_json general-purpose "$T/task/research.md")"
+expect_allow "design-critic is spawned while planning"  flow-guard.sh "$(agent_json dev-flow:design-critic)"
+expect_deny  "design-critic writes src while planning" flow-guard.sh "$(write_json dev-flow:design-critic "$T/src/foo/alpha.txt")"
 expect_deny  "critic writes src while planning"        flow-guard.sh "$(write_json dev-flow:dev-plan-critic "$T/src/foo/alpha.txt")"
 expect_deny  "spawn dev-implementer while planning"    flow-guard.sh "$(agent_json dev-flow:dev-implementer)"
 assert "deny says to finish dev-plan and run dev-implement" 'case $err in *dev-plan*dev-implement*) true;; *) false;; esac'

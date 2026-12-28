@@ -15,9 +15,12 @@ import argparse
 import json
 import re
 import shutil
+import struct
 import subprocess
 import sys
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -41,8 +44,61 @@ THEMES = {
     "slate":    dict(bg="#14171C", bg2="#2A303A", fg="#FFFFFF", muted="#A8B0BD", accent="#7CC4FF"),
 }
 RTL_LANGS = {"he", "ar", "fa", "ur", "yi"}
-HEEBO_SCRIPTS = re.compile(r"^[\u0000-\u024F\u0590-\u05FF\u2000-\u20CF\u2190-\u21FF\u2212\uFB1D-\uFB4F]*$")
 RAQM = features.check("raqm")
+
+
+@lru_cache(maxsize=None)
+def font_codepoints(path: str) -> frozenset | None:
+    """Code points a TrueType/OpenType font has glyphs for, read from its cmap table.
+
+    Returns None when the file cannot be read this way (a collection, an unusual cmap).
+    """
+    try:
+        data = Path(path).read_bytes()
+        cmap = None
+        for i in range(struct.unpack(">H", data[4:6])[0]):
+            tag, _, off, length = struct.unpack(">4sLLL", data[12 + 16 * i:28 + 16 * i])
+            if tag == b"cmap":
+                cmap = data[off:off + length]
+        cps: set[int] = set()
+        for i in range(struct.unpack(">H", cmap[2:4])[0]):
+            plat, enc, off = struct.unpack(">HHL", cmap[4 + 8 * i:12 + 8 * i])
+            if plat != 0 and (plat, enc) not in ((3, 1), (3, 10)):      # Unicode subtables only
+                continue
+            fmt = struct.unpack(">H", cmap[off:off + 2])[0]
+            if fmt == 4:                                               # Basic Multilingual Plane
+                n2 = struct.unpack(">H", cmap[off + 6:off + 8])[0]
+                n, a = n2 // 2, off + 14
+                ends = struct.unpack(f">{n}H", cmap[a:a + n2])
+                starts = struct.unpack(f">{n}H", cmap[a + n2 + 2:a + 2 * n2 + 2])
+                deltas = struct.unpack(f">{n}H", cmap[a + 2 * n2 + 2:a + 3 * n2 + 2])
+                ro = a + 3 * n2 + 2
+                offs = struct.unpack(f">{n}H", cmap[ro:ro + n2])
+                for k in range(n):
+                    for c in range(starts[k], min(ends[k], 0xFFFE) + 1):
+                        if offs[k]:
+                            q = ro + 2 * k + offs[k] + 2 * (c - starts[k])
+                            glyph = struct.unpack(">H", cmap[q:q + 2])[0]
+                        else:
+                            glyph = (c + deltas[k]) & 0xFFFF
+                        if glyph:
+                            cps.add(c)
+            elif fmt == 12:                                            # full Unicode
+                for k in range(struct.unpack(">L", cmap[off + 12:off + 16])[0]):
+                    lo, hi, _ = struct.unpack(">LLL", cmap[off + 16 + 12 * k:off + 28 + 12 * k])
+                    cps.update(range(lo, hi + 1))
+        return frozenset(cps) or None
+    except Exception:
+        return None
+
+
+def missing_glyphs(path: str, text: str) -> list[str]:
+    """Visible characters of `text` the font has no glyph for (they would draw as boxes)."""
+    cps = font_codepoints(str(path))
+    if cps is None:
+        return []
+    return sorted(ch for ch in set(text)
+                  if ord(ch) not in cps and unicodedata.category(ch)[0] not in "CZ")
 
 
 def hex_rgb(h: str) -> tuple[int, int, int]:
@@ -69,9 +125,9 @@ def is_rtl_text(s: str) -> bool:
 class Typesetter:
     """Wraps and draws text, handling right-to-left languages and font choice."""
 
-    def __init__(self, lang: str, font_path: str | None, all_text: str):
+    def __init__(self, lang: str, font_path: str | None, all_text: str, base_dir: Path | None = None):
         self.rtl = ak.short_lang(lang) in RTL_LANGS
-        self.path = self._choose_font(lang, font_path, all_text)
+        self.path = self._choose_font(lang, font_path, all_text, base_dir)
         self._cache: dict = {}
         self._bidi = None
         if not RAQM and (self.rtl or RTL_CHARS.search(all_text)):
@@ -88,20 +144,26 @@ class Typesetter:
             self._bidi = get_display
 
     @staticmethod
-    def _choose_font(lang, font_path, all_text) -> str:
+    def _choose_font(lang, font_path, all_text, base_dir=None) -> str:
         if font_path:
-            p = Path(font_path).expanduser()
+            p = ak.resolve_path(font_path, base_dir)    # relative to the storyboard, like images
             if not p.exists():
                 raise SystemExit(f"font not found: {p}")
             return str(p)
-        if BUNDLED_FONT.exists() and HEEBO_SCRIPTS.match(all_text):
+        # the bundled font is used only when it really has a glyph for every character
+        missing = missing_glyphs(BUNDLED_FONT, all_text) if BUNDLED_FONT.exists() else []
+        if BUNDLED_FONT.exists() and not missing:
             return str(BUNDLED_FONT)
-        # another script (Arabic, Cyrillic, CJK, ...): ask fontconfig for a font that covers it
+        # another script (Arabic, Cyrillic, CJK, ...) or symbols such as arrows: ask
+        # fontconfig for a font of this language that also has the missing characters
         if shutil.which("fc-match"):
-            p = subprocess.run(["fc-match", "-f", "%{file}", f":lang={ak.short_lang(lang)}"],
-                               capture_output=True, text=True)
+            pattern = f":lang={ak.short_lang(lang)}"
+            if missing:
+                pattern += ":charset=" + " ".join(f"{ord(ch):x}" for ch in missing[:60])
+            p = subprocess.run(["fc-match", "-f", "%{file}", pattern], capture_output=True, text=True)
             if p.returncode == 0 and p.stdout.strip() and Path(p.stdout.strip()).exists():
-                ak.log(f"[video] using system font {p.stdout.strip()} for language '{lang}'")
+                ak.log(f"[video] using system font {p.stdout.strip()} for language '{lang}'"
+                       + (f" (the bundled font lacks: {' '.join(missing[:12])})" if missing else ""))
                 return p.stdout.strip()
         for cand in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                      "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "C:/Windows/Fonts/arial.ttf"):
@@ -175,7 +237,10 @@ class Typesetter:
         base = font.size * 0.8
         for line in lines:
             kw = self._kw(line)
-            shown = line if (RAQM or not self._bidi or not is_rtl_text(line)) else self._bidi(line)
+            # without raqm, reorder every line that holds right-to-left characters, also one
+            # that opens with a Latin word (base direction = first strong character, as raqm)
+            shown = line if (RAQM or not self._bidi or not RTL_CHARS.search(line)) else \
+                self._bidi(line, base_dir="R" if is_rtl_text(line) else "L")
             anchor = "ms" if align == "center" else ("rs" if self.rtl else "ls")
             d.text((x, y + base), shown, font=font, fill=fill, anchor=anchor, **kw)
             y += line_h
@@ -202,7 +267,7 @@ class Renderer:
         self.captions = bool(board.get("captions", True))
         all_text = json.dumps(board.get("scenes", []), ensure_ascii=False) + board.get("title", "")
         all_text = re.sub(r'"(image|background|type|fit|voice)": *"[^"]*"', "", all_text)
-        self.ts = Typesetter(board.get("language", "en"), board.get("font"), all_text)
+        self.ts = Typesetter(board.get("language", "en"), board.get("font"), all_text, base_dir)
         self.rtl = self.ts.rtl
         self.mx = int(W * (0.08 if self.portrait else 0.09))
         self.top = int(H * (0.13 if self.portrait else 0.11))
@@ -720,7 +785,9 @@ def main() -> None:
     voice_wav = work / "voice.wav"
     ak.build_track([(starts[i] + off, p) for i, sc in enumerate(scenes) for off, p in sc.audio], total, voice_wav)
     music_spec = a.music if a.music is not None else board.get("music")
-    music = ak.resolve_music(music_spec, work, seed=len(board.get("title", "")))
+    # a path in the storyboard is relative to the storyboard; one typed as --music to here
+    music = ak.resolve_music(music_spec, work, seed=len(board.get("title", "")),
+                             base_dir=None if a.music is not None else a.storyboard.resolve().parent)
     audio = work / "audio.wav"
     if has_narration or music:
         ak.mix_and_master(voice_wav, audio, music=music, bed=bool(music),

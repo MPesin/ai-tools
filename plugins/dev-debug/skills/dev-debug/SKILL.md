@@ -1,6 +1,7 @@
 ---
 name: dev-debug
 description: Use when the user has a bug to find and fix in any project — "/dev-debug", "debug this", "find why X fails", "fix this bug", a pasted stack trace, a failing test, a bug work item. A clean-slate debugger subagent reproduces the bug and writes a diagnosis with evidence; the user confirms the root cause; the diagnosis becomes an approved fix plan (regression test first) handed to /dev-flow:dev-implement when the dev-flow plugin is installed. Can stop at the diagnosis. Not for features or planned changes: those start at /dev-flow:dev-plan.
+argument-hint: "<bug report, or task folder to continue>"
 ---
 
 # Dev Debug

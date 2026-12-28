@@ -3,6 +3,9 @@
 # Zero stored state: everything is derived from git. Fail-silent everywhere.
 exec 2>/dev/null
 
+# Paths below are relative to the project root; a session may start in a subdirectory.
+cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}" || exit 0
+
 SKILL_DIR=".claude/skills/repo-guide"
 [ -f "$SKILL_DIR/SKILL.md" ] || exit 0
 git rev-parse --is-inside-work-tree >/dev/null || exit 0

@@ -26,10 +26,9 @@ to edit footage they already have, or needs animation beyond slides, read
    are unsure of. Never invent statistics or quotes - they will be on screen in large type.
 3. **Write the storyboard** (format below) as a JSON file in the user's working folder,
    next to any images it uses.
-4. **Preview the slides** - fast, no audio. `scripts/` is inside this skill's folder, so call
-   the script by its full path:
+4. **Preview the slides** - fast, no audio:
    ```bash
-   python <this-skill-folder>/scripts/make_video.py storyboard.json --preview out/preview.png
+   python "${CLAUDE_SKILL_DIR}/scripts/make_video.py" storyboard.json --preview out/preview.png
    ```
    Then **look at the preview image** (read the PNG). It shows each scene's final state with
    its longest caption. Check every slide: text overflowing or too small, awkward line
@@ -38,7 +37,7 @@ to edit footage they already have, or needs animation beyond slides, read
    have not seen, and this is the cheap moment to catch problems.
 5. **Render:**
    ```bash
-   python <this-skill-folder>/scripts/make_video.py storyboard.json -o out/video.mp4
+   python "${CLAUDE_SKILL_DIR}/scripts/make_video.py" storyboard.json -o out/video.mp4
    ```
    Usually faster than real time. It writes `video.mp4`, `video.srt` (subtitles) and
    `video.poster.png` (a caption-free thumbnail), and prints a JSON summary including when
@@ -105,6 +104,7 @@ to edit footage they already have, or needs animation beyond slides, read
 - `music`: `"auto"` (a quiet generated, royalty-free bed), a path to the user's audio file,
   or omit for none. `music_volume` (default 0.07) sets its level under the voice.
 - `font`: path to a .ttf/.otf to use instead of the bundled one.
+- Paths in the storyboard (`music`, `font`, images) are relative to the storyboard file.
 
 **Scene types** - every scene may have `narration`, or a `duration` in seconds if silent
 - `title` - opening, closing, big statements: `title`, optional `kicker`, `subtitle`.
@@ -183,9 +183,10 @@ the chat. If the user supplies their own recorded voice-over instead, see the re
 - **Text too small or overflowing in the preview:** shorten it or split the scene.
 - **A caption covers slide content:** the layout reserves the caption area, so this usually
   means an `image` scene with important detail at the bottom - use `"fit": "contain"`.
-- **Squares instead of letters:** the language needs a different font. The bundled font
-  covers Latin and Hebrew; other scripts use a system font found automatically. If none
-  fits, pass a font file with `"font"`.
+- **Squares instead of letters:** the text needs a different font. The bundled font
+  covers Latin and Hebrew; when the storyboard has any other character (another script, or
+  a symbol such as an arrow) the whole video uses a system font found automatically. If
+  none fits, pass a font file with `"font"`.
 - **"No text-to-speech engine works":** the error lists why each failed, usually a blocked
   network host. Report it rather than retrying.
 - **Rendering is slow:** use `--draft` while iterating, then render once at full quality.

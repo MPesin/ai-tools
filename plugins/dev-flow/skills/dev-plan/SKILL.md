@@ -1,6 +1,7 @@
 ---
 name: dev-plan
 description: Use when the user wants to plan a task, bug, or work item before implementing it — "/dev-plan", "plan this task", "let's plan X together" — or to continue a plan still at draft ("/dev-plan <task folder>"). Produces an approved plan in the standard format (interactive with the user, or drafted by a planner subagent), reviewed by a plan critic before approval. Never implements; hand the approved plan path to /dev-flow:dev-implement.
+argument-hint: "[task, work item, or task folder to continue]"
 ---
 
 # Dev Plan

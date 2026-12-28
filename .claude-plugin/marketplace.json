@@ -10,37 +10,32 @@
     {
       "name": "repo-mapper",
       "source": "./plugins/repo-mapper",
-      "description": "Replace /init with a token-lean, progressively-disclosed repo index (AGENTS.md + docs/agents/) usable by Claude Code, Codex, and Gemini"
-    },
-    {
-      "name": "design-critic",
-      "source": "./plugins/design-critic",
-      "description": "Adversarial DESIGN reviewer agent (not a general critical-thinking aid): attacks the assumptions of plans, specs, and architectures, hunts failure modes, steelmans simpler alternatives, returns severity-ranked findings and a verdict"
+      "description": "Replace /init with a generated repo-guide skill: a small SKILL.md index plus on-demand references, built by a scout, parallel indexers and an auditor. Staleness is derived from git; refresh is a full, cost-confirmed regeneration."
     },
     {
       "name": "lean-talk",
       "source": "./plugins/lean-talk",
-      "description": "Lean responses and documents (/lean-talk:lean-talk), applied as the text is written, never as a rewrite pass, plus /lean-talk:lean-edit to rewrite an existing file or pasted text by the same rules: whole sentences with every fact kept, filler and hedging cut, the answer in the first line, lists for parallel items, tables for repeated fields, a budget per document section. Grammar and articles stay"
+      "description": "Lean replies and documents: every fact kept, filler and hedging cut, the answer first. /lean-talk:lean-talk applies the rules as text is written; /lean-talk:lean-edit rewrites an existing file or pasted text by the same rules."
     },
     {
       "name": "dev-flow",
       "source": "./plugins/dev-flow",
-      "description": "Plan, implement, review and QA-impact flow run by subagents (/dev-flow:dev-plan, /dev-flow:dev-implement, /dev-flow:dev-qa-impact, /dev-flow:load-flow, /dev-flow:clear-flow; also implements dev-debug's fix plans), or the whole flow on autopilot with /dev-flow:orchestrate (a critical orchestrator subagent reads the code and the change, scores every option at every gate against the specs and acceptance criteria, and asks you when no option is clearly best or the specs are silent) and guarded by cross-platform hooks: commits per package and fix round, pushes and opens the PR on request from the main session, no subagent pushes/PRs/commits, no force push/discard/comments/merges/publishing, per-agent and per-package write limits, build/test evidence required before an implementer may finish, working-tree change detection, gate notifications; the guards follow the session that runs the flow, so other sessions on the same checkout are not blocked"
+      "description": "Plan, implement, review and QA-impact flow run by subagents and guarded by hooks: /dev-flow:dev-plan, dev-implement, dev-qa-impact, load-flow, clear-flow, and /dev-flow:orchestrate for the whole flow on autopilot. Also ships design-critic, an adversarial reviewer agent for plans, specs and architectures. Hooks run on Linux, macOS and Windows (Git Bash)."
     },
     {
       "name": "dev-debug",
       "source": "./plugins/dev-debug",
-      "description": "Diagnose a bug before anyone changes code (/dev-debug:dev-debug): a clean-slate, read-only debugger subagent reproduces the failure, tests hypotheses against the code and git history, and writes diagnosis.md with evidence, blast radius and confidence; you confirm the cause (or ask for an independent second opinion) and the diagnosis becomes a regression-test-first fix plan for dev-flow; under /dev-flow:orchestrate the orchestrator agent takes the gate for you"
+      "description": "Diagnose a bug before anyone changes code: /dev-debug:dev-debug runs a read-only debugger subagent that reproduces the failure and writes diagnosis.md with evidence and confidence. A confirmed diagnosis becomes a regression-test-first fix plan for dev-flow."
     },
     {
       "name": "dev-flow-panel",
       "source": "./plugins/dev-flow-panel",
-      "description": "Companion band above the prompt for dev-flow and dev-debug: buttons that start each skill and a colour-coded view of the current stage (planning, approved, implementing, Claude review, your review, QA impact, done, blocked; a bug from dev-debug shows diagnosing and confirm cause instead of planning)"
+      "description": "A band above the prompt for dev-flow and dev-debug: the current stage, colour-coded and read from the task folder, a progress track, and buttons that start each skill."
     },
     {
       "name": "media-studio",
       "source": "./plugins/media-studio",
-      "description": "Finished audio and video from a topic or a document: /media-studio:podcast-creator renders an MP3 with text-to-speech hosts, music, mastering and a transcript; /media-studio:video-creator renders an MP4 with designed slides, narration, burned-in captions, charts and photo backgrounds in landscape, portrait or square. Any language the voices speak, right-to-left included. Needs Python and ffmpeg"
+      "description": "Finished audio and video from a topic or a document: /media-studio:podcast-creator renders an MP3 with text-to-speech hosts, music and a transcript; /media-studio:video-creator renders an MP4 with designed slides, narration and captions. Needs Python and ffmpeg."
     }
   ]
 }

@@ -142,8 +142,32 @@ deny_flow_outputs() {
   esac
 }
 
+# In the flow dir a subagent writes its own claim file and nothing else: the
+# pointers and the other markers there are what the guards read.
+own_claim() {
+  in_flow || return 1
+  case $base in
+    "claim-${AGENT_ID:-*}") exit 0 ;;
+  esac
+  deny "$AGENT_TYPE may only write its own claim file in $FLOW_DIR (claim-${AGENT_ID:-<agent id>}; attempted: $target). The pointer files belong to the main session."
+}
+
+# While /dev-plan or /dev-debug runs, only the task folder and the flow dir are
+# writable (never implement from the planning skill): for the main session, and
+# for any subagent that is not one of the flow's own.
+planning_limit() {
+  [ "$POINTER_NAME" = planning ] || return 0
+  in_task && return 0
+  if [ -z "$AGENT_TYPE" ]; then in_flow && return 0; else in_flow && own_claim; fi
+  if [ "$(frontmatter_value source)" = dev-debug ]; then
+    deny "while /dev-debug:dev-debug runs ($POINTER names $TASK_FOLDER, status: $(frontmatter_value status)), writes are limited to that task folder (attempted: $target); the fix goes through the plan and /dev-flow:dev-implement. Continue with /dev-debug:dev-debug $TASK_FOLDER and confirm the cause, or, if the user has dropped it, /dev-flow:clear-flow switches this off (the task folder stays)."
+  else
+    deny "while /dev-flow:dev-plan runs ($POINTER names $TASK_FOLDER, status: $(frontmatter_value status)), writes are limited to that task folder (attempted: $target); nothing is implemented from the planning skill. Continue with /dev-flow:dev-plan and approve the plan, or, if the user has dropped it, /dev-flow:clear-flow switches this off (the task folder and plan.md stay; /dev-flow:load-flow brings it back)."
+  fi
+}
+
 implementer_check() {
-  in_flow && exit 0
+  own_claim
   deny_flow_outputs
   plan_has_packages || exit 0            # one implementer: plan.md, notes.md and any source file
   local claim_file="$FLOW_DIR/claim-$AGENT_ID" claim owns rel
@@ -196,25 +220,21 @@ case $AGENT_TYPE in
     in_task || deny "dev-planner may only write inside $TASK_FOLDER (attempted: $target)."
     exit 0 ;;
   dev-fixer)
-    in_flow && exit 0
+    own_claim
     deny_flow_outputs
     in_task && [ "$base" = plan.md ] && deny "dev-fixer does not edit plan.md; it appends to notes.md."
     exit 0 ;;
   dev-implementer) implementer_check ;;
   '')
-    # Main session. While /dev-plan or /dev-debug runs, only the task folder and
-    # the flow dir are writable (never implement from the planning skill). The
-    # way out is named: this is the one refusal where clearing the flow is right,
-    # when the user has dropped the plan.
-    if [ "$POINTER_NAME" = planning ]; then
-      if ! in_task && ! in_flow; then
-        if [ "$(frontmatter_value source)" = dev-debug ]; then
-          deny "while /dev-debug:dev-debug runs ($POINTER names $TASK_FOLDER, status: $(frontmatter_value status)), writes are limited to that task folder (attempted: $target); the fix goes through the plan and /dev-flow:dev-implement. Continue with /dev-debug:dev-debug $TASK_FOLDER and confirm the cause, or, if the user has dropped it, /dev-flow:clear-flow switches this off (the task folder stays)."
-        else
-          deny "while /dev-flow:dev-plan runs ($POINTER names $TASK_FOLDER, status: $(frontmatter_value status)), writes are limited to that task folder (attempted: $target); nothing is implemented from the planning skill. Continue with /dev-flow:dev-plan and approve the plan, or, if the user has dropped it, /dev-flow:clear-flow switches this off (the task folder and plan.md stay; /dev-flow:load-flow brings it back)."
-        fi
-      fi
-    fi
+    # Main session. The way out is named in the refusal: this is the one where
+    # clearing the flow is right, when the user has dropped the plan.
+    planning_limit
+    exit 0 ;;
+  *)
+    # Any other subagent (general-purpose, Explore, another plugin's): the same
+    # limit as the session that spawned it, and never the pointer files.
+    planning_limit
+    in_flow && own_claim
     exit 0 ;;
 esac
 exit 0

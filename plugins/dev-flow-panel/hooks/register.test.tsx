@@ -5,6 +5,7 @@ const BAND = {
   component: 'AbovePrompt',
   props: {
     hasSurvey: false,
+    isCollapsed: false,
     isWorking: false,
     maxRows: 12,
     bodyColumns: 100,
@@ -171,9 +172,9 @@ test('without a task, less folds the expanded band to its two rows instead of cl
   await full.press({ key: 'view' })
   await full.unmount()
 
-  // Folded, not gone: the two rows, with Load still at hand.
+  // Folded, not gone: the two rows, with Load still at hand. (The band is one row
+  // per plugin, so the engine's own row beside it says nothing about this one.)
   const folded = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await folded.find({ type: 'Text', text: /engine/ })).toBeUndefined()
   expect(await folded.find({ type: 'Text', text: /No active task/ })).toBeDefined()
   expect(await folded.find({ type: 'Text', text: /○ Planning/ })).toBeUndefined()
   expect((await folded.find({ type: 'Button', key: 'view' }))?.text).toMatch(/more/)

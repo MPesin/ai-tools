@@ -1,6 +1,7 @@
 ---
 name: lean-edit
 description: Rewrite existing text lean - a markdown file in place, or pasted text returned in the reply. Use for "/lean-edit", "/lean-edit <file>", "shorten this", "make this lean", "tighten this document", "too wordy, rewrite it". Keeps every fact, heading, code block, link and table. Not for writing new text - that is lean-talk.
+argument-hint: "[file]"
 ---
 
 # Lean edit

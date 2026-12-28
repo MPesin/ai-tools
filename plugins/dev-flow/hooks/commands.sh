@@ -6,12 +6,16 @@
 # `echo "remember to git push"` must pass, `git -C "my repo" push`,
 # `git --no-pager push`, `cmd /c "git push"` and `wsl git push` must not.
 #
-# Pipeline: lowercase -> drop heredoc bodies -> replace quoted strings by Q<n>
-# placeholders (contents kept) -> split on ; | & ( ) { } ` and newlines -> for
-# each simple command skip VAR=x prefixes and wrappers (sudo, env, timeout...),
-# resolve the command word and dispatch. An interpreter launcher (bash -c,
-# pwsh -Command, wsl, eval...) has its quoted strings analysed as commands too,
-# two levels deep.
+# Pipeline: drop heredoc bodies -> replace quoted strings by q<n> placeholders
+# (contents kept) -> split on ; | & ( ) { } ` and newlines -> for each simple
+# command skip VAR=x prefixes, shell keywords (if, then, do, !...) and wrappers
+# (sudo -u x, env, nice -n 5, timeout...), resolve the command word and
+# dispatch. An interpreter launcher (bash -c, pwsh -Command, wsl, eval...) has
+# its quoted strings analysed as commands too, and so has every $(...) or
+# `...` inside a double-quoted string, two levels deep.
+#
+# Not read: a command held in a variable (G=git; $G push) and raw HTTP calls
+# (curl -X POST to a hosting API). The prompts forbid those; no parser sees them.
 #
 # `deny` is defined by the sourcing script (prints the reason, exit 2).
 
@@ -32,16 +36,19 @@ strip_heredocs() {
 # A backslash-newline outside quotes becomes a space (line continuation).
 split_quotes() {
   local s=$1 i=0 n=${#1} c q='' buf='' out=''
-  QUOTED=()
+  QUOTED=(); QKIND=()
   while [ $i -lt $n ]; do
     c=${s:$i:1}
     if [ -n "$q" ]; then
       if [ "$c" = "$q" ]; then
         out="${out}q${#QUOTED[@]}"
+        QKIND[${#QUOTED[@]}]=$q
         QUOTED[${#QUOTED[@]}]=$buf
         buf=''; q=''
       elif [ "$q" = '"' ] && [ "$c" = '\' ]; then
-        buf="$buf${s:$((i+1)):1}"; i=$((i+1))
+        # \$ and \` stay escaped, so "\$(x)" is not read as a substitution.
+        case ${s:$((i+1)):1} in '$'|'`') buf="$buf\\${s:$((i+1)):1}" ;; *) buf="$buf${s:$((i+1)):1}" ;; esac
+        i=$((i+1))
       else
         buf="$buf$c"
       fi
@@ -56,8 +63,34 @@ split_quotes() {
     fi
     i=$((i+1))
   done
-  if [ -n "$q" ]; then out="${out}q${#QUOTED[@]}"; QUOTED[${#QUOTED[@]}]=$buf; fi
+  if [ -n "$q" ]; then out="${out}q${#QUOTED[@]}"; QKIND[${#QUOTED[@]}]=$q; QUOTED[${#QUOTED[@]}]=$buf; fi
   DEQUOTED=$out
+}
+
+# substitutions TEXT: prints the body of every $(...) and `...` in TEXT, one
+# per line (a body's newlines become ;). The shell runs these even inside
+# double quotes: echo "$(git push --force)".
+substitutions() {
+  local s=$1 i=0 n=${#1} c depth body
+  while [ $i -lt $n ]; do
+    c=${s:$i:1}
+    if [ "$c" = '\' ]; then i=$((i+2)); continue; fi
+    if [ "$c" = '$' ] && [ "${s:$((i+1)):1}" = '(' ]; then
+      depth=1; body=''; i=$((i+2))
+      while [ $i -lt $n ]; do
+        c=${s:$i:1}
+        case $c in '(') depth=$((depth+1)) ;; ')') depth=$((depth-1)) ;; esac
+        [ $depth -eq 0 ] && break
+        body="$body$c"; i=$((i+1))
+      done
+      printf '%s\n' "${body//$'\n'/;}"
+    elif [ "$c" = '`' ]; then
+      body=''; i=$((i+1))
+      while [ $i -lt $n ] && [ "${s:$i:1}" != '`' ]; do body="$body${s:$i:1}"; i=$((i+1)); done
+      printf '%s\n' "${body//$'\n'/;}"
+    fi
+    i=$((i+1))
+  done
 }
 
 # The command name of a word: a placeholder resolves to its quoted text
@@ -81,16 +114,26 @@ is_option() { case $1 in -*) return 0 ;; esac; return 1; }
 
 # check_command TEXT DEPTH
 check_command() {
-  local text=$1 depth=${2:-0} line
-  local -a QS
+  local text=$1 depth=${2:-0} line k sub
+  local -a QS QK
   text=${text:0:20000}
   text=$(strip_heredocs <<< "$text")
   split_quotes "$text"
-  QS=("${QUOTED[@]}")
+  QS=("${QUOTED[@]}"); QK=("${QKIND[@]}")
+  local dequoted=$DEQUOTED   # the nested calls below overwrite the globals
+  if [ "$depth" -lt 2 ]; then
+    for ((k = 0; k < ${#QS[@]}; k++)); do
+      [ "${QK[$k]}" = '"' ] || continue
+      case ${QS[$k]} in *'$('*|*'`'*) ;; *) continue ;; esac
+      while IFS= read -r line; do
+        [ -n "$line" ] && check_command "$line" $((depth+1))
+      done <<< "$(substitutions "${QS[$k]}")"
+    done
+  fi
   while IFS= read -r line; do
     line=$(printf '%s' "$line" | sed 's/^[[:space:]]*//')
     [ -n "$line" ] && check_simple "$line" "$depth"
-  done <<< "$(printf '%s\n' "$DEQUOTED" | tr ';|&(){}`' '\n\n\n\n\n\n\n\n')"
+  done <<< "$(printf '%s\n' "$dequoted" | tr ';|&(){}`' '\n\n\n\n\n\n\n\n')"
 }
 
 # check_simple LINE DEPTH   (QS is the enclosing check_command's placeholder table)
@@ -103,8 +146,14 @@ check_simple() {
     cmd=$(cmd_name "${w[$i]}")
     if [[ $cmd =~ $re ]]; then i=$((i+1)); continue; fi
     case $cmd in
-      sudo|doas|command|exec|builtin|nohup|time|nice|ionice|chronic|stdbuf|env|xargs|start-process|start|saps)
-        i=$((i+1)); while [ $i -lt $n ] && is_option "${w[$i]}"; do i=$((i+1)); done; continue ;;
+      if|then|else|elif|do|while|until|'!')
+        i=$((i+1)); continue ;;
+      sudo|doas|command|exec|builtin|nohup|time|nice|ionice|chronic|stdbuf|env|xargs|setsid|npx|bunx|pnpx|start-process|start|saps)
+        i=$((i+1))
+        while [ $i -lt $n ] && is_option "${w[$i]}"; do
+          if wrapper_takes_value "$cmd" "${w[$i]}"; then i=$((i+2)); else i=$((i+1)); fi
+        done
+        continue ;;
       timeout)
         i=$((i+1))
         while [ $i -lt $n ] && is_option "${w[$i]}"; do
@@ -116,6 +165,7 @@ check_simple() {
   done
   [ $i -lt $n ] || return 0
   a=("${w[@]:$((i+1))}")
+  guard_pointers "$cmd" "$line"
   case $cmd in
     git)  check_git "${a[@]}" ;;
     gh)   check_gh "${a[@]}" ;;
@@ -129,6 +179,30 @@ check_simple() {
       for q in "${QS[@]}"; do check_command "$q" $((depth+1)); done ;;
   esac
   return 0
+}
+
+# wrapper_takes_value WRAPPER OPTION: true when OPTION is a separate word whose
+# value is the next word (sudo -u root, nice -n 5, env -u X, xargs -n 1).
+wrapper_takes_value() {
+  case "$1 $2" in
+    'sudo '-[ughpCDRTUrt]|'doas '-[uC]|'nice '-n|'ionice '-[cnp]|'env '-[uCS]|'stdbuf '-[ioe]|'xargs '-[nILPsdEa]|'npx '-[pc]) return 0 ;;
+    'sudo --user'|'sudo --group'|'sudo --host'|'nice --adjustment'|'env --unset'|'env --chdir'|'npx --package') return 0 ;;
+  esac
+  return 1
+}
+
+# The pointer files are what switch the guards on. A subagent that removes or
+# rewrites one switches them off for everyone, so a subagent may only read them.
+guard_pointers() {   # CMD LINE
+  [ -n "${AGENT_TYPE-}" ] || return 0
+  local text
+  text=$(expand_quotes "$2"); text=${text//\\//}
+  case $text in *.claude/flow/current*|*.claude/flow/planning*) ;; *) return 0 ;; esac
+  case $1 in
+    cat|head|tail|ls|test|'['|'[['|grep|rg|stat|wc|file|echo|printf)
+      case $text in *'>'*) ;; *) return 0 ;; esac ;;
+  esac
+  deny "a subagent ($AGENT_TYPE) may not change the flow's pointer files (.claude/flow/current, .claude/flow/planning): they are what the guards read, and only the main session and the user's /dev-flow:clear-flow touch them. Leave them and report."
 }
 
 # The text of a word: a Q<n> placeholder resolves to its quoted contents.
@@ -189,7 +263,7 @@ check_git() {
     checkout) main_only checkout "the main session runs it, when the user asks"; check_checkout_args "${rest[@]}" ;;
     switch)   main_only switch "the main session runs it, when the user asks";   check_switch_args "${rest[@]}" ;;
     restore)  main_only restore "the main session runs it, when the user asks";  check_restore_args "${rest[@]}" ;;
-    clean|rebase|am|filter-branch|filter-repo|commit-tree|update-ref|replace)
+    clean|rebase|am|filter-branch|filter-repo|commit-tree|update-ref|replace|checkout-index|read-tree)
       deny "git $sub is not allowed during the flow: it rewrites history or discards changes in the tree the flow works on. If the user wants it, they run it in their own terminal. Do not clear the flow (/dev-flow:clear-flow) to get past this: that abandons the run." ;;
     stash)
       # Stashing hides work and brings it back; drop and clear lose it.
@@ -201,7 +275,7 @@ check_git() {
       esac ;;
     reset)
       # --soft followed by a commit rewrites the last commit like --amend.
-      for x in "${rest[@]}"; do case $x in --hard|--merge|--keep|--soft) deny "git reset $x is not allowed during the flow." ;; esac; done ;;
+      check_reset_args "${rest[@]}" ;;
     branch)
       check_branch_args "${rest[@]}" ;;
     *)
@@ -218,6 +292,30 @@ check_git() {
       GIT_ALIAS_DEPTH=$((GIT_ALIAS_DEPTH - 1)) ;;
   esac
   return 0
+}
+
+# `git reset`: unstaging (no commit, or paths) is fine. --hard, --merge and
+# --keep discard changes, and --soft or a bare `git reset <commit>` moves the
+# branch back, which a commit then turns into a rewrite. git takes any
+# unambiguous prefix of a long option (--har, --so).
+check_reset_args() {
+  local x v head target
+  local -a pos=()
+  for x in "$@"; do
+    v=$(word_text "$x")
+    case $v in
+      --) return 0 ;;   # paths follow: only the index entries of those paths change
+      --h*|--s*|--me*|--k*) deny "git reset $v is not allowed during the flow: it discards changes or moves the branch back. git reset <paths> only unstages." ;;
+      -*) ;;
+      *) pos+=("$v") ;;
+    esac
+  done
+  [ ${#pos[@]} -eq 1 ] || return 0   # none: unstage all; several: a commit and paths
+  target=$(git -C "${GIT_ROOT:-.}" rev-parse --verify --quiet "${pos[0]}^{commit}" 2>/dev/null) || return 0
+  [ -e "${GIT_ROOT:-.}/${pos[0]}" ] && return 0   # a path that is also a ref name: git asks for --
+  head=$(git -C "${GIT_ROOT:-.}" rev-parse --verify --quiet HEAD 2>/dev/null)
+  [ "$target" = "$head" ] && return 0
+  deny "git reset ${pos[0]} is not allowed during the flow: it moves the branch to another commit. git reset <paths> (or git reset HEAD <paths>) only unstages."
 }
 
 # main_only SUB WHY: a git subcommand the main session may run when the user
@@ -275,7 +373,7 @@ check_pull_args() {
   for x in "$@"; do
     v=$(word_text "$x")
     case $v in
-      --rebase|--rebase=*|-r|-[A-Za-z]*r*) deny "git pull $v is not allowed during the flow: a rebase rewrites the local commits. Use git pull --no-rebase (a merge) or git pull --ff-only." ;;
+      --reb*|-r|-[A-Za-z]*r*) deny "git pull $v is not allowed during the flow: a rebase rewrites the local commits. Use git pull --no-rebase (a merge) or git pull --ff-only." ;;
       --no-rebase|--ff-only|--ff|--no-ff) explicit=1 ;;
     esac
   done
@@ -332,6 +430,7 @@ check_restore_args() {
 check_checkout_args() {
   local x v i=0 n=$# create=0 dashdash=0
   local -a a=("$@") paths=()
+
   while [ $i -lt $n ]; do
     v=$(word_text "${a[$i]}")
     if [ $dashdash = 1 ]; then paths+=("${a[$i]}"); i=$((i+1)); continue; fi
@@ -358,7 +457,7 @@ check_switch_args() {
   for x in "$@"; do
     v=$(word_text "$x")
     case $v in
-      -c|--create) create=1 ;;
+      -c|--create|--create=*) create=1 ;;
       -C|--force-create|--orphan|-d|--detach|-f|--force|--discard-changes|-m|--merge)
         deny "git switch $v is not allowed during the flow: it resets a branch, moves HEAD or discards changes. A new branch at HEAD is git switch -c <name>." ;;
     esac
@@ -453,6 +552,8 @@ check_gh() {
   grp=$(word_lower "${1-}"); sub=$(word_lower "${2-}")
   case $grp in
     api) shift; check_api_args gh "$@"; return 0 ;;
+    alias) case $sub in list|'') return 0 ;; esac
+           deny "gh alias $sub is not allowed during the flow: an alias would hide the command it runs from the guard. Run the gh command itself." ;;
     pr)       case $sub in view|list|diff|checks|status|'') return 0 ;; create) pr_create gh 'pr create'; return 0 ;; esac ;;
     issue)    case $sub in view|list|status|'') return 0 ;; esac ;;
     release)  case $sub in view|list|download|'') return 0 ;; esac ;;
@@ -548,6 +649,8 @@ check_publish() {
 # adds server names (space-separated, matched as substrings).
 mcp_local_server() {
   local s=$1 extra
+  # A browser or filesystem server that also names a hosting service is not local.
+  case $s in *github*|*gitlab*|*bitbucket*|*azure*|*jira*|*atlassian*|*linear*|*notion*|*slack*) return 1 ;; esac
   case $s in
     *filesystem*|*playwright*|*puppeteer*|*chrome-devtools*|*browser*|*desktop-commander*|*sequential-thinking*|*memory*|ide) return 0 ;;
   esac
@@ -563,8 +666,10 @@ mcp_local_server() {
 # (create_pull_request_with_copilot) is not that.
 check_mcp_tool() {
   local name=${1#mcp__} tool server
-  tool=$(lower "${name#*__}"); server=$(lower "${name%%__*}")
-  local re='(^|_)(create|update|delete|remove|add|post|comment|reply|resolve|unresolve|merge|push|submit|vote|approve|request_changes|assign|unassign|close|reopen|edit|set|transition|publish|upload|write|send|move|archive|lock|unlock|dismiss|fork|star|rename|put|patch|insert|append|complete)(_|$)'
+  # createJiraIssue and notion-create-pages read like create_jira_issue.
+  tool=$(printf '%s' "${name#*__}" | sed 's/\([a-z0-9]\)\([A-Z]\)/\1_\2/g; s/-/_/g')
+  tool=$(lower "$tool"); server=$(lower "${name%%__*}")
+  local re='(^|_)(save|create|update|delete|remove|add|post|comment|reply|resolve|unresolve|merge|push|submit|vote|approve|request_changes|assign|unassign|close|reopen|edit|set|transition|publish|upload|write|send|move|archive|lock|unlock|dismiss|fork|star|rename|put|patch|insert|append|complete)(_|$)'
   local open_pr='(^|_)create_(pull|merge)_request$'
   if [[ $tool =~ $open_pr ]]; then pr_create "MCP tool" "$1"; return 0; fi
   [ -z "${AGENT_TYPE-}" ] && mcp_local_server "$server" && return 0

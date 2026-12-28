@@ -42,7 +42,6 @@ Final message = ONLY this JSON (no prose):
   "areas": [
     {"name": "kebab-name", "globs": ["src/api/**"], "files": 42, "approx_kb": 180, "note": "one line"}
   ],
-  "removed_areas": [],
   "proposed_commands": [{"purpose": "test", "command": "npm test"}],
   "warnings": ["anything the orchestrator must know"]
 }

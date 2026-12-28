@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import array
 import hashlib
+import importlib
 import json
 import math
 import os
@@ -24,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import uuid
@@ -65,14 +67,27 @@ def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     return p
 
 
+_pip_lock = threading.Lock()
+_pip_done: dict[str, bool] = {}
+
+
 def pip_install(pkg: str) -> bool:
-    log(f"[audiokit] installing {pkg} ...")
-    for extra in ([], ["--break-system-packages"]):
-        p = subprocess.run([sys.executable, "-m", "pip", "install", "-q", pkg, *extra],
-                           capture_output=True, text=True)
-        if p.returncode == 0:
-            return True
-    return False
+    """Install a package once per run. Lines are synthesized on several threads, and each
+    one that finds the package missing lands here: the first installs, the rest wait for
+    its result instead of starting their own pip."""
+    with _pip_lock:
+        if pkg not in _pip_done:
+            log(f"[audiokit] installing {pkg} ...")
+            ok = False
+            for extra in ([], ["--break-system-packages"]):
+                p = subprocess.run([sys.executable, "-m", "pip", "install", "-q", pkg, *extra],
+                                   capture_output=True, text=True)
+                if p.returncode == 0:
+                    ok = True
+                    break
+            importlib.invalidate_caches()
+            _pip_done[pkg] = ok
+        return _pip_done[pkg]
 
 
 def short_lang(lang: str) -> str:
@@ -100,6 +115,15 @@ def _edge_module():
     except Exception:
         pass
     return edge_tts
+
+
+def engine_model(engine: str) -> str | None:
+    """The model a paid engine will use (it can be changed through the environment)."""
+    if engine == "openai":
+        return os.environ.get("OPENAI_TTS_MODEL", "gpt-4o-mini-tts")
+    if engine == "elevenlabs":
+        return os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
+    return None
 
 
 def _proxy() -> str | None:
@@ -195,7 +219,7 @@ def _openai(text, out, voice, lang, gender, index, rate):
     pool = OPENAI_VOICES[1 if gender == "male" else 0]
     name = voice or pool[index % len(pool)]
     _post_json("https://api.openai.com/v1/audio/speech", {"Authorization": f"Bearer {key}"},
-               {"model": os.environ.get("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),
+               {"model": engine_model("openai"),
                 "voice": name, "input": text, "response_format": "mp3"}, out)
     return name
 
@@ -207,8 +231,7 @@ def _elevenlabs(text, out, voice, lang, gender, index, rate):
     pool = ELEVEN_VOICES[1 if gender == "male" else 0]
     vid = voice or pool[index % len(pool)]
     _post_json(f"https://api.elevenlabs.io/v1/text-to-speech/{vid}", {"xi-api-key": key},
-               {"text": text, "model_id": os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")},
-               out)
+               {"text": text, "model_id": engine_model("elevenlabs")}, out)
     return vid
 
 
@@ -287,10 +310,29 @@ def shown(text: str) -> str:
     return _ALT.sub(lambda m: m.group(1), text)
 
 
+_MD_INLINE = [
+    (re.compile(r"`([^`\n]+)`"), r"\1"),                                         # `code`
+    (re.compile(r"(?<![\w*])(\*{1,3})(?=\S)([^\n]+?)(?<=\S)\1(?![\w*])"), r"\2"),  # *x* **x**
+    (re.compile(r"(?<![\w_])(_{1,3})(?=\S)([^\n]+?)(?<=\S)\1(?![\w_])"), r"\2"),    # _x_ __x__
+]
+
+
 def clean_for_speech(text: str) -> str:
-    """Strip things a voice would read aloud literally (markdown, URLs, emoji)."""
-    t = re.sub(r"https?://\S+", "", text)
-    t = re.sub(r"[*_`#>\[\]]", "", t)
+    """Strip things a voice would read aloud literally (markdown, URLs, emoji).
+
+    Markdown characters go only where they are markup, so "C#", "snake_case",
+    "a * b" and "x > y" stay as written.
+    """
+    t = re.sub(r"!?\[([^\[\]\n]*)\]\([^()\s]*\)", r"\1", text)   # [text](url) -> text
+    t = re.sub(r"https?://\S+", "", t)
+    t = re.sub(r"(?<!\w)\[([^\[\]\n]+)\]", r"\1", t)             # [text] -> text
+    t = re.sub(r"(?m)^[ \t]*(?:#{1,6}|\*|(?:>[ \t]?)+)[ \t]+", "", t)  # heading, bullet, quote
+    for _ in range(3):                                             # nested: **a _b_ c**
+        before = t
+        for pat, repl in _MD_INLINE:
+            t = pat.sub(repl, t)
+        if t == before:
+            break
     t = re.sub(r"[\U0001F000-\U0001FAFF☀-➿️]", "", t)
     return re.sub(r"\s+", " ", t).strip()
 
@@ -310,7 +352,10 @@ def synthesize(text: str, out_wav: Path, *, engine: str, lang: str = "en", voice
     fn, ext = _FUNCS[engine]
     out_wav = Path(out_wav)
     out_wav.parent.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha1(json.dumps([engine, lang, voice, gender, index, rate, text]).encode()).hexdigest()[:20]
+    parts = [engine, lang, voice, gender, index, rate, text]
+    if engine_model(engine):          # a different model is a different recording
+        parts.append(engine_model(engine))
+    key = hashlib.sha1(json.dumps(parts).encode()).hexdigest()[:20]
     cache_dir = Path(cache_dir or out_wav.parent / "_tts_cache")
     cache_dir.mkdir(parents=True, exist_ok=True)
     cached, meta = cache_dir / f"{key}.wav", cache_dir / f"{key}.json"
@@ -475,13 +520,39 @@ def mix_and_master(voice_wav: Path, out: Path, *, music: Path | None = None, lea
     run(cmd)
 
 
-def resolve_music(spec, workdir: Path, seed: int = 0) -> Path | None:
-    """"auto" -> generated jingle; a path -> that file; None/"none"/False -> no music."""
+def resolve_path(ref, base_dir: Path | None = None) -> Path:
+    """A path written in a script/storyboard file is relative to that file's folder.
+
+    Absolute paths are returned as they are. A relative path that is not beside the
+    file but does exist in the current folder is taken from there.
+    """
+    p = Path(str(ref)).expanduser()
+    if p.is_absolute() or base_dir is None:
+        return p
+    beside = Path(base_dir) / p
+    return p if (not beside.exists() and p.exists()) else beside
+
+
+def resolve_music(spec, workdir: Path, seed: int = 0, base_dir: Path | None = None) -> Path | None:
+    """"auto" -> generated jingle; a path -> that file; None/"none"/False -> no music.
+
+    `base_dir` is the folder of the script/storyboard the path was written in (see
+    resolve_path); leave it out for a path typed on the command line.
+    """
     if not spec or str(spec).lower() in ("none", "false", "off"):
         return None
     if str(spec).lower() == "auto":
-        return make_jingle(Path(workdir) / f"jingle{seed}.wav", seed=seed)
-    p = Path(spec).expanduser()
+        out = Path(workdir) / f"jingle{seed}.wav"
+        try:                                  # same seed, same sound: reuse the last render
+            if abs(wav_duration(out) - 9.0) < 0.01:
+                return out
+        except Exception:
+            pass
+        tmp = out.with_name(f"{out.stem}.{uuid.uuid4().hex[:8]}.tmp.wav")
+        make_jingle(tmp, seed=seed)
+        tmp.replace(out)
+        return out
+    p = resolve_path(spec, base_dir)
     if not p.exists():
         raise SystemExit(f"music file not found: {p}")
     return p

@@ -20,7 +20,7 @@ consent; never overwrite user-authored content without approval.
 |------|-----------|
 | `references/output-spec.md` | Before dispatching indexers — exact contract for every generated file |
 | `references/agent-playbook.md` | When dispatching the pipeline agents — prompts and rules |
-| `references/freshness.md` | Refresh mode, stamps, staleness edge cases |
+| `references/freshness.md` | Refresh mode, how staleness is derived from git, no-git edge cases |
 | `references/init-mode.md` | Init mode — thin CLAUDE.md of always-loaded rules |
 
 ## Process
@@ -46,6 +46,8 @@ consent; never overwrite user-authored content without approval.
    convention conflicts, writes final files per output-spec.md, removes staging.
 7. **Review (offer, don't assume).** Offer a `design-critic` pass over the
    generated SKILL.md to flag unproven or wrong claims.
-8. **Report.** List files written, SKILL.md size in lines, stamp commit. Offer to
-   commit. If an existing fat CLAUDE.md was found, propose the migration plan
-   (current → proposed) and wait for approval before shrinking it.
+8. **Report.** List files written and SKILL.md size in lines. Offer to commit:
+   nothing else records the generation point, staleness is counted from the
+   last commit that touched the skill folder. If an existing fat CLAUDE.md was
+   found, propose the migration plan (current → proposed) and wait for
+   approval before shrinking it.

@@ -92,7 +92,9 @@ def main() -> None:
 
     # 2. lay the lines out on a timeline
     music_spec = a.music if a.music is not None else script.get("music", "auto")
-    music = ak.resolve_music(music_spec, work, seed=len(script.get("title", "")))
+    # a path in the script is relative to the script file; one typed as --music to here
+    music = ak.resolve_music(music_spec, work, seed=len(script.get("title", "")),
+                             base_dir=None if a.music is not None else a.script.resolve().parent)
     lead_in = float(script.get("intro_seconds", 4.0)) if music else 0.4
     outro = float(script.get("outro_seconds", 5.0)) if music else 0.5
     gap_turn = float(script.get("gap", 0.38))     # pause when the speaker changes
@@ -107,9 +109,12 @@ def main() -> None:
             continue
         if "chapter" in s:
             chapters.append((s["chapter"], None))
-            pending_pause = max(pending_pause, 0.6)
+            if prev_speaker is not None:      # a breath before a new chapter, not before the first
+                pending_pause = max(pending_pause, 0.6)
             continue
-        if prev_speaker is not None:
+        if prev_speaker is None:
+            t += pending_pause                # a pause written before the first line counts too
+        else:
             t += pending_pause if pending_pause else (gap_turn if s["speaker"] != prev_speaker else gap_same)
         pending_pause = 0.0
         if chapters and chapters[-1][1] is None:
