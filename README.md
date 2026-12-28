@@ -178,9 +178,11 @@ or the band's `more` expands it with the stage list, the hint and the flags.
 No pane, so it never takes the height of the terminal; the status line
 shows the stage too.
 
-![The dev-flow-panel band expanded above the prompt: stage row, progress track, hint and the Plan, Debug, Implement and QA impact buttons](docs/images/dev-flow-panel.png)
+![The dev-flow-panel band expanded above the prompt: the stage chip, the task, the progress track, the stage list, the hint and the Plan, Debug, Implement, QA impact and Clear buttons](docs/images/dev-flow-panel.png)
 
-(The screenshot predates 0.7.0: the band now has a dim rule and a blank row above it, and a fifth button, Load or Clear.)
+Folded, it is two rows:
+
+![The dev-flow-panel band folded to two rows: the stage chip, the task, the progress track and the buttons](docs/images/dev-flow-panel-compact.png)
 
 ### media-studio — a podcast or a video as a finished file
 
@@ -208,7 +210,9 @@ plugins/repo-mapper/               # 2 commands, skill + references, 3 agents, h
 plugins/design-critic/             # the reviewer agent
 plugins/lean-talk/                 # 2 skills: lean-talk (write lean), lean-edit (rewrite existing text)
 plugins/dev-flow/                  # 6 skills, 8 agents, 6 bash hooks + 2 scripts + tests
+plugins/dev-debug/                 # 1 skill, the debugger agent
 plugins/dev-flow-panel/            # the band (hooks module)
+docs/images/                       # README screenshots
 plugins/media-studio/              # 2 skills: podcast-creator (MP3), video-creator (MP4), with their scripts
 ```
 

@@ -10,7 +10,7 @@
     {
       "name": "repo-mapper",
       "source": "./plugins/repo-mapper",
-      "description": "Replace /init with a token-lean, progressively-disclosed repo index (AGENTS.md + docs/agents/) usable by Claude Code, Codex, and Gemini"
+      "description": "Replace /init with a generated repo-guide skill: a small SKILL.md index plus on-demand references, built by a verified multi-agent pipeline; staleness is derived from git"
     },
     {
       "name": "design-critic",

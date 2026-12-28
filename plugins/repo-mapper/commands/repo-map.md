@@ -7,4 +7,4 @@ Invoke the `repo-mapper` skill with the Skill tool and follow it exactly.
 
 Mode argument: "$ARGUMENTS"
 - empty → full mapping run
-- `refresh` → incremental refresh of an existing index
+- `refresh` → full, cost-confirmed regeneration of an existing index
