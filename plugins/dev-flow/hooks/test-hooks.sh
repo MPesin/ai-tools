@@ -99,6 +99,7 @@ expect_allow "no pointer: dev-planner (harden before Intake)"       flow-guard.s
 expect_allow "no pointer: dev-debugger (diagnosis without a fix)"  flow-guard.sh "$(agent_json dev-debug:dev-debugger)"
 expect_allow "no pointer: dev-orchestrator (not gated)"            flow-guard.sh "$(agent_json dev-flow:dev-orchestrator)"
 expect_allow "no pointer: general-purpose agent"                    flow-guard.sh "$(agent_json general-purpose)"
+expect_allow "no pointer: design-critic (not a stage agent)"         flow-guard.sh "$(agent_json dev-flow:design-critic)"
 expect_allow "no pointer: Agent call without subagent_type"         flow-guard.sh "$(agent_json_untyped)"
 
 echo "== guard: a pointer that names no task is a finding, not an off switch"
@@ -785,6 +786,8 @@ expect_allow "main session may push while planning"    flow-guard.sh "$(bash_jso
 expect_deny  "general-purpose agent edits src while planning" flow-guard.sh "$(write_json general-purpose "$T/src/foo/alpha.txt")"
 expect_deny  "main session reaches src through task/.. while planning" flow-guard.sh "$(write_json '' "$T/task/../src/foo/alpha.txt")"
 expect_allow "general-purpose agent writes in the task folder while planning" flow-guard.sh "$(write_json general-purpose "$T/task/research.md")"
+expect_allow "design-critic is spawned while planning"  flow-guard.sh "$(agent_json dev-flow:design-critic)"
+expect_deny  "design-critic writes src while planning" flow-guard.sh "$(write_json dev-flow:design-critic "$T/src/foo/alpha.txt")"
 expect_deny  "critic writes src while planning"        flow-guard.sh "$(write_json dev-flow:dev-plan-critic "$T/src/foo/alpha.txt")"
 expect_deny  "spawn dev-implementer while planning"    flow-guard.sh "$(agent_json dev-flow:dev-implementer)"
 assert "deny says to finish dev-plan and run dev-implement" 'case $err in *dev-plan*dev-implement*) true;; *) false;; esac'

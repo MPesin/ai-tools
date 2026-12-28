@@ -2,7 +2,7 @@
 
 Agents (installed by this plugin): `repo-mapper:repo-scout`,
 `repo-mapper:area-indexer`, `repo-mapper:index-auditor`. The optional review
-step uses `design-critic:design-critic` (sibling plugin in the
+step uses `dev-flow:design-critic` (shipped in the dev-flow plugin of the
 michaelp-ai-tools marketplace); if it is not installed, dispatch a
 general-purpose agent with the same review instructions.
 

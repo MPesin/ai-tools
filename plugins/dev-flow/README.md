@@ -230,6 +230,8 @@ What the orchestrator never does, whatever the specs or an agent say: push, open
 
 `dev-planner`, `dev-plan-critic`, `dev-implementer`, `dev-reviewer`, `dev-fixer`, `dev-review-triager`, `dev-qa-impact`, and `dev-orchestrator` for an orchestrated run. They carry the flow's hard rules; skills pass only task data and paths.
 
+`design-critic` is not part of the flow: a read-only adversarial reviewer for any plan, spec or architecture, usable on its own (`dev-flow:design-critic`). It attacks load-bearing assumptions, hunts failure modes, steelmans a simpler alternative and returns severity-ranked findings with a verdict. It was its own plugin before 2.8.0.
+
 ## Bug fixes from `dev-debug`
 
 Features and changes are planned here. A bug is diagnosed first by the `dev-debug` plugin (`/dev-debug:dev-debug`): its read-only `dev-debugger` agent reproduces the bug and writes `diagnosis.md`; the user confirms the cause; the skill writes an approved `plan.md` with `source: dev-debug` in the same task folder layout and invokes `/dev-flow:dev-implement`. This plugin treats such a plan as a bug fix:
@@ -285,7 +287,7 @@ The guards follow a **pointer file** in `<project>/.claude/flow/`. Each pointer 
 - **A stale `planning` pointer is not enforced.** That is one left behind once `plan.md` moved past planning (`approved` or later) or whose folder is gone. The hooks say so once per session, with the `rm` command, and the Stop hook removes it once `plan.md` shows the later status. One naming a missing folder is only named, never removed. A pointer at `draft` or `diagnosing` is never touched.
 - **A `current` left at `status: done`** (the final rename to `finished` skipped) is finished by the Stop hook all the same, so it cannot leave the guards on for good.
 - **Two tasks at once.** A second task can be planned or diagnosed (`planning`) while the first waits at human review (`current`). The planner, critic and debugger then belong to `planning` and the stage agents to `current`, and both go on: review comments on the parked task are fixed (`/dev-flow:dev-implement <its plan>`) while the second plan is still a draft. A `planning` pointer gates only the task it names.
-- **Who is who.** The hooks tell the main session from a subagent, and one subagent from another, by the agent type Claude Code reports. An agent spawned as `general-purpose` (the fallback when a dev-flow agent is missing) counts as a subagent of no known kind: it gets no per-agent write limits, but it still cannot commit.
+- **Who is who.** The hooks tell the main session from a subagent, and one subagent from another, by the agent type Claude Code reports. An agent spawned as `general-purpose` (the fallback when a dev-flow agent is missing) counts as a subagent of no known kind: it gets no per-agent write limits while implementing, but it still cannot commit, it is held to the task folder while a `planning` pointer is active (as the main session is), and it cannot change the pointer files.
 
 ### 1. Commands (Bash and PowerShell)
 
@@ -345,8 +347,11 @@ Each agent may write only what its stage produces. "Task folder" is the folder t
 | `dev-implementer`, plan without packages | anything except other stages' files (below) | ticks `plan.md` itself |
 | `dev-implementer`, plan with packages | its package's `Owns` paths, plus the task folder (claim `all`: anything) | must first write its package id (`P2`, or `all`) to the claim file it is given; never edits `plan.md` (the main session ticks it); appends to `notes.md` with `>>`, so parallel appends cannot overwrite each other |
 | `dev-fixer` | anything except other stages' files and `plan.md` | |
+| any other subagent | while planning: the task folder; while implementing: anything | never the pointer files |
 
 The **other stages' files** are `verify.log`, `review-*.md`, `plan-critique.md`, `qa-impact.md`, `human-review.md`, `needs-decision.md` and `violations.md`. An implementer or fixer may not change them with Edit/Write. `verify.log` is only appended to, with a shell `>>`, so earlier evidence cannot be rewritten.
+
+In `.claude/flow/` a subagent may write only its own claim file; the pointer files there are the main session's, and a subagent's shell command that removes or rewrites one is refused too. Paths are compared after `.` and `..` are resolved, so `<task folder>/../src/a.cs` is not inside the task folder.
 
 This guard sees the Edit/Write tools only. A file written by a shell command (`echo x > src/a.cs`, a build that rewrites a lock file) is caught afterwards by the working-tree check (5).
 
@@ -404,6 +409,7 @@ These do not refuse anything; they keep you and a restarted session informed.
 
 ### What the guards do not cover
 
+- **A command in a variable and raw HTTP are not read.** `G=git; $G push` and `curl -X POST` to a hosting API pass; the agents' prompts forbid them.
 - **Scripts are not read.** `./release.sh` that runs `git push` inside is not refused; only the command line itself (and the git aliases it uses) is read.
 - **A shell reached through an MCP server is not read.** Desktop Commander's `start_process`, or any MCP tool that runs a command, is checked by its tool name only, not by the command it runs.
 - **The main session is not write-limited while implementing.** It is the orchestrator; only its commands are checked. In an orchestrated run (`/dev-flow:orchestrate`) the promises the skill makes for the main session, a push only when asked at kickoff, no revert, a ruling before every status change, are the skill's, not the hooks': the hooks cannot tell an orchestrated run's main session from any other.
