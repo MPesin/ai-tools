@@ -1,6 +1,7 @@
 ---
 name: dev-qa-impact
 description: Use when the user wants a QA impact note for a branch, diff or PR ("/dev-qa-impact", "QA impact", "what should QA retest"). A fixed-template note for QA engineers who do not read code - what changed for users, which regression tests to run, what was built differently from the requirements. No plan file needed.
+argument-hint: "[task folder, branch, or PR]"
 ---
 
 # QA Impact

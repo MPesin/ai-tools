@@ -19,10 +19,9 @@ sounds good spoken aloud, run the bundled script to voice and mix it, then check
    are more damaging than in text. Draw on the user's source material; if the topic needs
    facts you are unsure of, research first. Never invent quotes, numbers or sources.
 3. **Write the script** as a JSON file (format below), following the writing guidance.
-4. **Render it.** `scripts/` is inside this skill's folder, so call the script by its full
-   path; keep the script JSON and the output in the user's working folder:
+4. **Render it.** Keep the script JSON and the output in the user's working folder:
    ```bash
-   python <this-skill-folder>/scripts/make_podcast.py episode.json -o output/episode.mp3
+   python "${CLAUDE_SKILL_DIR}/scripts/make_podcast.py" episode.json -o output/episode.mp3
    ```
    The script picks a working voice engine, voices each line in parallel, lays the lines out
    with natural pauses, adds music, normalizes loudness to the podcast standard (-16 LUFS)
@@ -69,8 +68,8 @@ sounds good spoken aloud, run the bundled script to voice and mix it, then check
 - `segments`: spoken lines, plus optional `{"pause": seconds}` and `{"chapter": "name"}`
   markers (chapters become headings in the transcript).
 - `music`: `"auto"` (a generated, royalty-free intro and outro sting - the default),
-  `"none"`, or a path to the user's own audio file. Add `"music_bed": true` to keep the
-  music playing quietly under the whole episode.
+  `"none"`, or a path to the user's own audio file (relative to the script JSON file).
+  Add `"music_bed": true` to keep the music playing quietly under the whole episode.
 - `title` and `show` are written into the audio file's tags; `description` goes at the top
   of the transcript.
 - Optional: `intro_seconds` (default 4), `outro_seconds` (5), `gap` (pause

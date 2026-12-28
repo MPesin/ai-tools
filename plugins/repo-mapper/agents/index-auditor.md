@@ -26,10 +26,11 @@ edits in flight in the skill folder.
    GEMINI.md files are created or modified. commands.md entries are `verified` ONLY for commands you were told
    the user approved and that you ran this session with recorded exit status;
    everything else `unverified`.
-5. **Respect user edits**: before writing, `git status --porcelain --
-   .claude/skills/repo-guide` — uncommitted changes are user edits in flight;
-   do NOT overwrite, report back for the orchestrator to resolve with the
-   user.
+5. **Respect user edits**: before writing, run
+   `git status --porcelain -- .claude/skills/repo-guide ':(exclude).claude/skills/repo-guide/.staging'`
+   (the exclude leaves out the staging files the indexers just wrote). Any
+   line it prints is a user edit in flight; do NOT overwrite, report back for
+   the orchestrator to resolve with the user.
 6. **Clean up**: delete `.claude/skills/repo-guide/.staging/`. Store no state
    files — anything derivable from git (generation commit, staleness, edit
    history) is never written; the only provenance is the generated-on date

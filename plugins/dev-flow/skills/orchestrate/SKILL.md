@@ -1,6 +1,7 @@
 ---
 name: orchestrate
 description: Use when the user wants a task or bug taken through the whole dev-flow on autopilot — "/orchestrate", "orchestrate this", "run the flow end to end", "plan and implement this and only stop if you must", "orchestrate this bug" — or to resume such a run ("/orchestrate <task folder>", after answering what it asked). Runs /dev-flow:dev-plan (or /dev-debug:dev-debug for a bug) and then /dev-flow:dev-implement; at every point where those skills would stop for the user, a critical dev-orchestrator subagent that has read the code and the change rules instead, against the specs and acceptance criteria, with every choice scored, and asks the user when it is not sure or the specs do not settle it. Never pushes or opens a PR unless told to at the start.
+argument-hint: "<task, bug, or task folder to resume>"
 ---
 
 # Orchestrate

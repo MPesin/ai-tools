@@ -19,7 +19,7 @@ Sanity-check the returned plan yourself before showing the user:
 - no area estimated above its size cap (scout must split oversized areas)
 - refresh mode: identical shape to map mode (full re-plan from current tree)
 
-## 2. area-indexer (N agents, parallel — single message, one Task per area)
+## 2. area-indexer (N agents, parallel — single message, one Agent call per area)
 
 Prompt template per area:
 - area name + globs + excludes (from the plan)

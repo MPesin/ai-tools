@@ -59,12 +59,6 @@ tool_input_field() {
   json_field "$1" "$after"
 }
 
-tool_response_field() {
-  local after=${INPUT#*\"tool_response\"}
-  [ "$after" = "$INPUT" ] && return 0
-  json_field "$1" "$after"
-}
-
 json_escape() {
   local v=$1
   v=${v//\\/\\\\}
@@ -92,6 +86,28 @@ normalize_path() {
     p="/$d${p:2}"
   fi
   [ ${#p} -gt 1 ] && p=${p%/}
+  # Resolve . and .. by the text, so <task>/../../src/a.js is not "inside" <task>.
+  case $p/ in
+    */../*|*/./*|./*|../*)
+      local lead='' seg joined='' last
+      local -a parts out=()
+      case $p in /*) lead=/ ;; esac
+      IFS=/ read -r -a parts <<< "$p"
+      for seg in "${parts[@]}"; do
+        case $seg in
+          ''|.) ;;
+          ..)
+            last=$((${#out[@]} - 1))
+            if [ $last -ge 0 ] && [ "${out[$last]}" != .. ]; then unset "out[$last]"
+            elif [ -z "$lead" ]; then out[${#out[@]}]=..
+            fi ;;
+          *) out[${#out[@]}]=$seg ;;
+        esac
+      done
+      for seg in "${out[@]+"${out[@]}"}"; do joined="$joined/$seg"; done
+      p="$lead${joined#/}"
+      [ -n "$p" ] || p=${lead:-.} ;;
+  esac
   printf '%s' "$p"
 }
 
